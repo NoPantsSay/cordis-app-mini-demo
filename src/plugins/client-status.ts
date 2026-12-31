@@ -6,6 +6,7 @@ export const metadata: PluginMetadata = {
   name: 'Client Status',
   description: 'A client-side contribution that renders a status panel.',
   kind: 'client',
+  config: { label: 'Client status', readyText: 'ready' },
 }
 
 export default function clientStatus(_ctx: Context): () => void {
@@ -14,6 +15,6 @@ export default function clientStatus(_ctx: Context): () => void {
   return () => {}
 }
 
-export function render(): string {
-  return 'Client status: ready'
+export function render(config?: { label?: string; readyText?: string }): string {
+  return `${config?.label ?? 'Client status'}: ${config?.readyText ?? 'ready'}`
 }

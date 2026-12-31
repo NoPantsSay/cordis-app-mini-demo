@@ -1,9 +1,10 @@
-import { pathToFileURL } from 'node:url'
-import { resolve } from 'node:path'
+import { readFile, stat } from 'node:fs/promises'
+import { isAbsolute, resolve } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { Context, type Fiber } from 'cordis'
 import type { PluginModule } from '../plugins/types.js'
-import { market, type MarketEntry } from './market.js'
-import { StateStore, type AppState } from './state.js'
+import { market as defaultMarket, type MarketEntry } from './market.js'
+import { StateStore, defaultState, type AppState } from './state.js'
 
 export interface PluginStatus {
   id: string
@@ -26,9 +27,9 @@ export interface PluginManagerOptions {
 export class PluginManager {
   // 已加载插件与持久化状态分开记录：unload 只移除当前 Fiber，
   // enabled 表示的是用户期望的持久化状态。
-  private state: AppState
+  private state: AppState = structuredClone(defaultState)
   private readonly store: StateStore
-  private readonly entries: readonly MarketEntry[]
+  private readonly marketEntries: readonly MarketEntry[]
   private readonly importModule: (entry: MarketEntry) => Promise<PluginModule>
   private readonly fibers = new Map<string, Fiber>()
   private readonly modules = new Map<string, PluginModule>()
@@ -39,9 +40,8 @@ export class PluginManager {
     private readonly root: Context,
     options: PluginManagerOptions = {},
   ) {
-    this.state = { installed: [], enabled: {} }
     this.store = options.store ?? new StateStore()
-    this.entries = options.entries ?? market
+    this.marketEntries = options.entries ?? defaultMarket
     this.importModule = options.importModule ?? ((entry) => this.importFromDisk(entry))
   }
 
@@ -59,12 +59,19 @@ export class PluginManager {
     }
   }
 
-  async install(id: string): Promise<void> {
-    const entry = this.findEntry(id)
-    if (!this.state.installed.includes(id)) this.state.installed.push(id)
-    this.state.enabled[id] = true
+  // 支持市场插件 id，也支持直接安装本地插件文件或目录。
+  async install(idOrPath: string): Promise<string> {
+    const entry = this.tryFindEntry(idOrPath)
+    if (!entry) {
+      const modulePath = await this.resolveLocalModulePath(idOrPath)
+      if (modulePath) return this.installLocal(modulePath)
+      throw new Error(`Unknown plugin "${idOrPath}"`)
+    }
+    if (!this.state.installed.includes(entry.id)) this.state.installed.push(entry.id)
+    this.state.enabled[entry.id] = true
     await this.store.save(this.state)
     await this.load(entry.id)
+    return entry.id
   }
 
   async uninstall(id: string): Promise<void> {
@@ -72,6 +79,8 @@ export class PluginManager {
     await this.disable(id)
     this.state.installed = this.state.installed.filter((value) => value !== id)
     delete this.state.enabled[id]
+    delete this.state.configs[id]
+    delete this.state.localPlugins[id]
     this.failures.delete(id)
     await this.store.save(this.state)
   }
@@ -108,7 +117,14 @@ export class PluginManager {
       const module = await this.importModule(entry)
       if (module.metadata.id !== id) throw new Error(`Plugin "${id}" exports mismatched metadata`)
 
-      fiber = this.root.use(module.default)
+      const config = this.state.configs[id] ?? module.metadata.config
+      // 通过组件对象为导入的插件函数附加 inject 依赖声明。
+      const component = {
+        name: `plugin:${id}`,
+        apply: module.default,
+        ...(module.metadata.inject ? { inject: module.metadata.inject } : {}),
+      }
+      fiber = this.root.use(component, config)
       await fiber
       this.modules.set(id, module)
       this.fibers.set(id, fiber)
@@ -132,8 +148,20 @@ export class PluginManager {
     this.failures.delete(id)
   }
 
+  // 更新插件配置；若插件正在运行则重新加载以应用新配置。
+  async configure(id: string, config: unknown): Promise<void> {
+    this.findEntry(id)
+    if (!this.state.installed.includes(id)) throw new Error(`Plugin "${id}" is not installed`)
+    this.state.configs[id] = config
+    await this.store.save(this.state)
+    if (this.fibers.has(id)) {
+      await this.unload(id)
+      await this.load(id)
+    }
+  }
+
   async list(): Promise<PluginStatus[]> {
-    return this.entries.map((entry) => {
+    return this.entries().map((entry) => {
       const error = this.failures.get(entry.id) ?? null
       return {
         id: entry.id,
@@ -149,22 +177,100 @@ export class PluginManager {
   }
 
   market(): MarketEntry[] {
-    return [...this.entries]
+    return [...this.entries()]
   }
 
   renderClientViews(): string[] {
-    return [...this.modules.entries()]
-      .map(([id, module]) => module.render?.() ?? null)
-      .filter((value): value is string => value !== null)
+    const views: string[] = []
+    for (const [id, module] of this.modules) {
+      if (!module.render) continue
+      const config = this.state.configs[id] ?? module.metadata.config
+      views.push(module.render(config))
+    }
+    return views
+  }
+
+  // 内置市场条目 + 已持久化的本地插件条目。
+  private entries(): MarketEntry[] {
+    const locals = Object.values(this.state.localPlugins)
+      .filter((local) => !this.marketEntries.some((entry) => entry.id === local.id))
+    return [...this.marketEntries, ...locals]
+  }
+
+  private tryFindEntry(id: string): MarketEntry | undefined {
+    return this.entries().find((item) => item.id === id)
   }
 
   private findEntry(id: string): MarketEntry {
-    const entry = this.entries.find((item) => item.id === id)
+    const entry = this.tryFindEntry(id)
     if (!entry) throw new Error(`Unknown plugin "${id}"`)
     return entry
   }
 
+  // 解析本地安装路径：文件直接使用，目录读取 package.json 入口或常见 index 文件。
+  // 返回值：本地插件模块绝对路径；若输入不像路径则返回 null 交给市场 id 处理。
+  private async resolveLocalModulePath(input: string): Promise<string | null> {
+    const pathLike = input.startsWith('.') || isAbsolute(input) || input.includes('/') || input.includes('\\')
+    const absolute = resolve(process.cwd(), input)
+    const info = await stat(absolute).catch(() => null)
+    if (!info) {
+      if (pathLike) throw new Error(`Local plugin path not found: ${input}`)
+      return null
+    }
+    if (info.isFile()) return absolute
+    if (!info.isDirectory()) throw new Error(`Unsupported local plugin path: ${input}`)
+
+    try {
+      const manifest = JSON.parse(await readFile(resolve(absolute, 'package.json'), 'utf8')) as {
+        cordis?: string
+        main?: string
+      }
+      const entry = manifest.cordis ?? manifest.main
+      if (entry) {
+        const target = resolve(absolute, entry)
+        if (await stat(target).then((value) => value.isFile()).catch(() => false)) return target
+      }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+    }
+
+    for (const candidate of ['index.ts', 'index.mjs', 'index.js']) {
+      const target = resolve(absolute, candidate)
+      if (await stat(target).then((value) => value.isFile()).catch(() => false)) return target
+    }
+    throw new Error(`Local plugin directory has no entry module: ${input}`)
+  }
+
+  private async installLocal(modulePath: string): Promise<string> {
+    const module = await import(pathToFileURL(modulePath).href) as PluginModule
+    if (!module.metadata || typeof module.metadata.id !== 'string' || typeof module.default !== 'function') {
+      throw new Error(`Invalid local plugin module: ${modulePath}`)
+    }
+    const id = module.metadata.id
+    if (this.marketEntries.some((entry) => entry.id === id)) {
+      throw new Error(`Plugin id "${id}" conflicts with market plugin`)
+    }
+    const entry: MarketEntry = {
+      id,
+      name: module.metadata.name ?? id,
+      description: module.metadata.description ?? '',
+      kind: module.metadata.kind ?? 'host',
+      module: modulePath,
+    }
+    this.state.localPlugins[id] = entry
+    if (!this.state.installed.includes(id)) this.state.installed.push(id)
+    this.state.enabled[id] = true
+    await this.store.save(this.state)
+    await this.load(id)
+    return id
+  }
+
   private async importFromDisk(entry: MarketEntry): Promise<PluginModule> {
+    // 本地安装的插件直接保存了绝对路径。
+    if (isAbsolute(entry.module)) {
+      return await import(pathToFileURL(entry.module).href) as PluginModule
+    }
+
     const candidates = [
       new URL(`../plugins/${entry.module}.js`, import.meta.url),
       new URL(`../plugins/${entry.module}.ts`, import.meta.url),
@@ -176,9 +282,30 @@ export class PluginManager {
       try {
         return await import(url.href) as PluginModule
       } catch (error) {
+        // 只有候选模块自身不存在时才尝试下一个路径；模块内部报错直接向上抛出。
+        if (!isMissingCandidate(error, url)) throw error
         lastError = error
       }
     }
     throw new Error(`Failed to load plugin "${entry.id}": ${lastError instanceof Error ? lastError.message : String(lastError)}`)
   }
+}
+
+// 判断错误是否由“当前候选模块文件不存在”引起，而不是候选模块内部的导入错误。
+function isMissingCandidate(error: unknown, url: URL): boolean {
+  if (!(error instanceof Error)) return false
+  if ((error as NodeJS.ErrnoException).code !== 'ERR_MODULE_NOT_FOUND') return false
+  const targets = [`'${fileURLToPath(url)}'`, `'${url.href}'`]
+  return targets.some((target) => error.message.startsWith(`Cannot find module ${target}`))
+    || error.message.startsWith(`Cannot find package '${fileURLToPath(url)}'`)
+}
+
+// 将 PluginManager 自身作为 Cordis 插件加载，由根 Context 管理其生命周期。
+export const pluginManagerPlugin = {
+  name: 'plugin-manager',
+  async apply(ctx: Context): Promise<void> {
+    const manager = new PluginManager(ctx)
+    ctx.provide('plugin-manager', manager)
+    await manager.initialize()
+  },
 }

@@ -14,9 +14,18 @@
 - 实现插件异常隔离：单个插件加载失败会回收已创建的 Fiber 并记录错误，`initialize()` 继续加载其他插件，不影响整个应用；`list()` 和 `plugins` 命令展示失败状态与错误信息。
 - 为 `PluginManager` 增加可注入的 `entries` 与 `importModule` 选项，便于测试失败场景和后续扩展。
 - 添加插件加载失败记录与启动隔离的测试。
+- 复用 `defaultState` 初始化 `PluginManager.state`，市场导入重命名为 `defaultMarket`。
+- `importFromDisk` 仅对候选模块文件缺失继续尝试，模块内部错误直接抛出。
+- 支持 `install <path>` 安装本地插件文件或目录，条目和配置持久化到状态文件，并支持 `uninstall` 清理。
+- 支持插件 `metadata.config` 默认配置、持久化用户配置及 `config <id> <json>` 命令，支持 `metadata.inject` 依赖声明。
+- 新增 `pluginManagerPlugin`，将 `PluginManager` 自身作为 Cordis 插件加载并通过服务暴露给 CLI。
+- 添加本地插件安装、模块错误透传、配置热重载、inject 依赖与 PluginManager 插件化测试。
+
+- 移除 CLI 的 `unload` 命令：CLI 是短生命周期进程，启动加载、退出释放，运行时粒度的 load/unload 命令无持久效果；`PluginManager.load/unload` 仍保留供 `initialize`/`install`/`enable`/`configure` 内部使用（后续 Electron 长驻进程也会用到）。
 
 ## 验证记录
 
 - `pnpm typecheck`：通过。
-- `pnpm test`：6 项测试通过。
+- `pnpm test`：11 项测试通过。
 - `pnpm build`：通过。
+- CLI 冒烟测试：`plugins`、`install`（市场与本地路径）、`config`、`run`、`market`、`uninstall` 均正常。
