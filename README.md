@@ -34,6 +34,15 @@ pnpm dev run
 `install` 支持市场 id，也支持本地插件文件或目录（目录会读取 `package.json` 的 `cordis`/`main` 或 `index.ts`/`index.mjs`/`index.js`）。
 `PluginManager` 自身也通过 `pluginManagerPlugin` 作为 Cordis 插件加载。
 
+## 日志
+
+根 `Context` 通过 `setupLogger()`（见 [src/app/logger.ts](./src/app/logger.ts)）加载官方
+`@cordisjs/logger`（`std:logger` 服务）与 `@cordisjs/logger-console` 控制台 exporter。
+`PluginManager` 的安装、启用、禁用、卸载、加载失败等日志统一写入 `std:logger`。
+
+如需接入文件或 IPC 等自定义日志输出，可在 `setupLogger(root, { exporters: [...] })` 中传入
+exporter，或在根 `Context` 上通过 `root.get('std:logger')?.exporter(...)` 追加注册。
+
 ## 开发与验证
 
 ```bash

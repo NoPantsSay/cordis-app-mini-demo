@@ -2,3 +2,5 @@ allowBuilds:
   esbuild: true
 minimumReleaseAgeExclude:
   - cordis@4.0.0-rc.17
+  - '@cordisjs/logger-console@2.0.0-rc.2'
+  - '@cordisjs/logger@1.0.0-rc.1'

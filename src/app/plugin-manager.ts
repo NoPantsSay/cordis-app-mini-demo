@@ -2,6 +2,7 @@ import { readFile, stat } from 'node:fs/promises'
 import { isAbsolute, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { Context, type Fiber } from 'cordis'
+import type { LoggerType } from '@cordisjs/logger'
 import type { PluginModule } from '../plugins/types.js'
 import { market as defaultMarket, type MarketEntry } from './market.js'
 import { StateStore, defaultState, type AppState } from './state.js'
@@ -45,16 +46,22 @@ export class PluginManager {
     this.importModule = options.importModule ?? ((entry) => this.importFromDisk(entry))
   }
 
+  // 统一通过 Cordis 官方 std:logger 服务记录管理器日志；未加载日志服务时静默降级。
+  private log(level: LoggerType, format: string, ...args: unknown[]): void {
+    this.root.get('std:logger')?.('plugin-manager')[level](format, ...args)
+  }
+
   async initialize(): Promise<void> {
     this.state = await this.store.load()
+    this.log('debug', 'initializing %d installed plugin(s)', this.state.installed.length)
     // disabled 表示期望状态，而不只是当前是否已加载。
     for (const id of this.state.installed) {
       if (this.state.enabled[id] === false) continue
       try {
         await this.load(id)
       } catch {
-        // 单个插件加载失败只记录错误，不阻断其他插件和整个应用启动；
-        // 具体错误可通过 list() 查看。
+        // load() 已通过 std:logger 记录失败原因；
+        // 单个插件加载失败不阻断其他插件和整个应用启动，具体错误可通过 list() 查看。
       }
     }
   }
@@ -71,6 +78,7 @@ export class PluginManager {
     this.state.enabled[entry.id] = true
     await this.store.save(this.state)
     await this.load(entry.id)
+    this.log('info', 'installed and enabled plugin "%s"', entry.id)
     return entry.id
   }
 
@@ -83,6 +91,7 @@ export class PluginManager {
     delete this.state.localPlugins[id]
     this.failures.delete(id)
     await this.store.save(this.state)
+    this.log('info', 'uninstalled plugin "%s"', id)
   }
 
   async enable(id: string): Promise<void> {
@@ -91,6 +100,7 @@ export class PluginManager {
     this.state.enabled[id] = true
     await this.store.save(this.state)
     await this.load(id)
+    this.log('info', 'enabled plugin "%s"', id)
   }
 
   async disable(id: string): Promise<void> {
@@ -105,6 +115,7 @@ export class PluginManager {
     this.state.enabled[id] = false
     this.failures.delete(id)
     await this.store.save(this.state)
+    this.log('info', 'disabled plugin "%s"', id)
   }
 
   async load(id: string): Promise<void> {
@@ -130,11 +141,13 @@ export class PluginManager {
       this.modules.set(id, module)
       this.fibers.set(id, fiber)
       this.failures.delete(id)
+      this.log('debug', 'loaded plugin "%s"', id)
     } catch (error) {
       // 加载失败时清理已创建的 Fiber，避免残留资源；错误记录后由调用方决定是否继续。
       if (fiber) await fiber.dispose().catch(() => {})
       const message = error instanceof Error ? error.message : String(error)
       this.failures.set(id, message)
+      this.log('error', 'Failed to load plugin "%s": %s', id, message)
       throw new Error(`Failed to load plugin "${id}": ${message}`)
     }
   }
@@ -147,6 +160,7 @@ export class PluginManager {
     this.fibers.delete(id)
     this.modules.delete(id)
     this.failures.delete(id)
+    this.log('debug', 'unloaded plugin "%s"', id)
   }
 
   // 更新插件配置；若插件正在运行则重新加载以应用新配置。
@@ -159,6 +173,7 @@ export class PluginManager {
       await this.unload(id)
       await this.load(id)
     }
+    this.log('info', 'configured plugin "%s"', id)
   }
 
   async list(): Promise<PluginStatus[]> {
@@ -263,6 +278,7 @@ export class PluginManager {
     this.state.enabled[id] = true
     await this.store.save(this.state)
     await this.load(id)
+    this.log('info', 'installed and enabled local plugin "%s"', id)
     return id
   }
 

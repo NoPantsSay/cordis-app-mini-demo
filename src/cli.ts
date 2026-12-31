@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import { Context } from 'cordis'
+import { setupLogger } from './app/logger.js'
 import { PluginManager, pluginManagerPlugin } from './app/plugin-manager.js'
 
 function usage(): string {
@@ -31,6 +32,8 @@ async function main(): Promise<void> {
   // 注意：CLI 是短生命周期进程，启动即加载全部已启用插件、退出即释放全部 Fiber，
   // 因此不提供运行时粒度的 load/unload 命令，只暴露持久化的 enable/disable/install/uninstall。
   const root = new Context()
+  // 根 Context 先加载官方日志服务和控制台 exporter，插件管理器及后续插件都可通过 std:logger 记录日志。
+  await setupLogger(root)
   const managerFiber = root.use(pluginManagerPlugin)
   try {
     await managerFiber

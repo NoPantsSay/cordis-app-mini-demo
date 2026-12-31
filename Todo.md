@@ -1,35 +1,15 @@
 # Todo
 
-## 已完成
+## 待办（按顺序）
 
-- [x] 初始化 pnpm 和 TypeScript 工程
-- [x] 定义插件元数据和生命周期接口
-- [x] 实现插件状态持久化
-- [x] 实现插件加载、卸载、启用和禁用
-- [x] 实现本地插件市场模型
-- [x] 添加 host 端示例插件
-- [x] 添加 client 端示例插件
-- [x] 实现 CLI 命令
-- [x] 添加生命周期和市场测试
-- [x] 验证 build、test 和 typecheck
-- [x] 实现插件异常隔离与失败状态展示
-- [x] 添加插件加载失败记录与启动隔离测试
-- [x] 复用 `defaultState` 初始化 `PluginManager.state`，消除重复定义
-- [x] 解决 `market()` 方法与导入的 `market` 同名冲突（重命名导入为 `defaultMarket`）
-- [x] `importFromDisk` 区分模块不存在与模块内部报错，避免吞掉真实错误
-- [x] 支持从本地目录/路径安装插件（真正的本地插件安装）
-- [x] 支持插件 `config` 配置与 `inject` 依赖声明
-- [x] 将 `PluginManager` 自身改为 Cordis 插件（贯彻“一切皆插件”）
-- [x] 将 `cordis` 升级到 `^4.0.0-rc.17`，并适配 `provide` 新 API（组件声明 `provide` + `ctx.set`）
+### 0. 插件列表展示 app 自身插件
 
-## 未完成（按顺序）
+- [ ] `plugins` 命令除用户安装/市场插件外，也展示 app 自身加载的 Cordis 插件（如 `logger`、`logger-console`、`plugin-manager`）
+  - [ ] 标注插件来源（app / market / local）
+  - [ ] app 插件状态取自根 `Context` 组件注册表中的实际 Fiber 状态，只读展示
 
 ### 1. 官方组件接入（可选，按需）
 
-- [ ] 接入 `@cordisjs/logger` + `@cordisjs/logger-console`
-  - [ ] 根 `Context` 加载 `LoggerService` 与 `ConsoleExporter`
-  - [ ] `PluginManager` 的加载失败、状态变化等日志改走 `std:logger`
-  - [ ] 保留自定义 exporter 能力（UI/Electron 阶段可接文件、IPC）
 - [ ] 评估并接入 `@cordisjs/cli`
   - [ ] 将 [cli.ts](./src/cli.ts) 的手写 `switch` 与 `usage()` 改为 `std:cli` 的声明式命令
   - [ ] 让插件可注册自己的 CLI 子命令（依赖 `ctx.effect` 自动清理）

@@ -22,13 +22,16 @@
 - 添加本地插件安装、模块错误透传、配置热重载、inject 依赖与 PluginManager 插件化测试。
 
 - 移除 CLI 的 `unload` 命令：CLI 是短生命周期进程，启动加载、退出释放，运行时粒度的 load/unload 命令无持久效果；`PluginManager.load/unload` 仍保留供 `initialize`/`install`/`enable`/`configure` 内部使用（后续 Electron 长驻进程也会用到）。
+- 接入官方 `@cordisjs/logger` 与 `@cordisjs/logger-console`：新增 `setupLogger()` 在根 `Context` 加载 `LoggerService`（`std:logger`）和 `ConsoleExporter`；支持通过配置项或 `std:logger.exporter()` 注册自定义 exporter（文件、IPC 等）。
+- `PluginManager` 的加载失败与安装、启用、禁用、卸载、配置、加载/卸载状态日志统一改为走 `std:logger`。
+- 新增日志集成测试，覆盖控制台 exporter、自定义 exporter 与 PluginManager 日志。
 
 ## 验证记录
 
 - `pnpm typecheck`：通过。
-- `pnpm test`：11 项测试通过。
+- `pnpm test`：14 项测试通过。
 - `pnpm build`：通过。
-- CLI 冒烟测试：`plugins`、`install`（市场与本地路径）、`config`、`run`、`market`、`uninstall` 均正常。
+- CLI 冒烟测试：`plugins`、`install`（市场与本地路径）、`config`、`run`、`market`、`uninstall` 均正常；日志由 `std:logger` + 控制台 exporter 输出。
 
 ## 依赖更新
 

@@ -185,6 +185,12 @@ importers:
 
   .:
     dependencies:
+      '@cordisjs/logger':
+        specifier: ^1.0.0-rc.1
+        version: 1.0.0-rc.1(cordis@4.0.0-rc.17)
+      '@cordisjs/logger-console':
+        specifier: ^2.0.0-rc.2
+        version: 2.0.0-rc.2(@cordisjs/logger@1.0.0-rc.1(cordis@4.0.0-rc.17))(cordis@4.0.0-rc.17)
       cordis:
         specifier: ^4.0.0-rc.17
         version: 4.0.0-rc.17
@@ -203,6 +209,17 @@ importers:
         version: 5.1.2(@types/node@25.9.13)(vite@8.4.6(@types/node@25.9.13)(esbuild@0.28.2)(tsx@4.23.18))
 
 packages:
+
+  '@cordisjs/logger-console@2.0.0-rc.2':
+    resolution: {integrity: sha512-fz8JqqgmYFUIu6rJWKBZxvhlnMtmEuvHbFZONpuVfaIDrcqPcGt4q5ff2Wvvz0QYZS5gwdMcoM+ZEmgDnDdwAg==}
+    peerDependencies:
+      '@cordisjs/logger': ^1.0.0-rc.1
+      cordis: ^4.0.0-rc.17
+
+  '@cordisjs/logger@1.0.0-rc.1':
+    resolution: {integrity: sha512-VaBB1OXxBysToH6Ftmi4ZV44HoMwInOucfcThtURM06RIyOIFFiXlvxbgFaI0dsDhWZbxhbx8+3jMKVKDp13yg==}
+    peerDependencies:
+      cordis: ^4.0.0-rc.17
 
   '@esbuild/aix-ppc64@0.28.2':
     resolution: {integrity: sha512-XExcO+dvLKvVtNTibSTBej1NCAbaGhWn9Ww1ZPx80qsahhPFe/8jgWP0IchNe0F3HwkU7n8ejhH8bjonqht8mQ==}
@@ -676,12 +693,19 @@ packages:
     engines: {node: ^20.19.0 || >=22.12.0}
     hasBin: true
 
+  schemastery@3.18.1:
+    resolution: {integrity: sha512-FwlkS3lKinY1/5L4QwobJWhttSZ2jlMb2tFt5KBNPOS7mYu6x91vXMN336HV5C6TLvpTZRmfV2pH3axcLwfkxw==}
+
   source-map-js@1.3.0:
     resolution: {integrity: sha512-pdUVfIWcK0kCgK831ibqkZDcL7I9zljjOu0TQFnA+fiQ6y1CYqYB7RkTOHHO45FGMg5P/Mvk/+4ToQ7gAYAL5Q==}
     engines: {node: '>=6.0.0'}
 
   std-env@4.3.0:
     resolution: {integrity: sha512-OtU/EgQ1kIm5KwqQpBC6ZEMXrZRui11w8zgfTWp8cdO9B8OaPsbA8bTHO2P+HNo1VlUTGMVBwPhydu6poeXiag==}
+
+  supports-color@9.4.0:
+    resolution: {integrity: sha512-VL+lNrEoIXww1coLPOmiEmK/0sGigko5COxI09KzHc2VJXJsQ37UaQ+8quuxjDeA7+KnLGTWRyOXSLLR2Wb4jw==}
+    engines: {node: '>=12'}
 
   tinybench@6.2.6:
     resolution: {integrity: sha512-0VTuwLCnhglnPcrN1N4QAE2OIjYP25YJy6/o5YEYG6I9vrJ+z60WX4tLgozOyxo4M5P0XwLO/SnwPfH+mlR/Yg==}
@@ -798,6 +822,19 @@ packages:
     hasBin: true
 
 snapshots:
+
+  '@cordisjs/logger-console@2.0.0-rc.2(@cordisjs/logger@1.0.0-rc.1(cordis@4.0.0-rc.17))(cordis@4.0.0-rc.17)':
+    dependencies:
+      '@cordisjs/logger': 1.0.0-rc.1(cordis@4.0.0-rc.17)
+      cordis: 4.0.0-rc.17
+      cosmokit: 1.8.1
+      schemastery: 3.18.1
+      supports-color: 9.4.0
+
+  '@cordisjs/logger@1.0.0-rc.1(cordis@4.0.0-rc.17)':
+    dependencies:
+      cordis: 4.0.0-rc.17
+      cosmokit: 1.8.1
 
   '@esbuild/aix-ppc64@0.28.2':
     optional: true
@@ -1115,9 +1152,16 @@ snapshots:
       '@rolldown/binding-win32-arm64-msvc': 1.6.0
       '@rolldown/binding-win32-x64-msvc': 1.6.0
 
+  schemastery@3.18.1:
+    dependencies:
+      '@standard-schema/spec': 1.1.0
+      cosmokit: 1.8.1
+
   source-map-js@1.3.0: {}
 
   std-env@4.3.0: {}
+
+  supports-color@9.4.0: {}
 
   tinybench@6.2.6: {}
 
