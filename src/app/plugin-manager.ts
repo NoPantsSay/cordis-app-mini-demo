@@ -12,27 +12,50 @@ export interface PluginStatus {
   installed: boolean
   enabled: boolean
   loaded: boolean
+  failed: boolean
+  error: string | null
+}
+
+export interface PluginManagerOptions {
+  store?: StateStore
+  entries?: readonly MarketEntry[]
+  // 允许替换模块导入逻辑，便于测试失败场景以及后续支持本地目录插件。
+  importModule?: (entry: MarketEntry) => Promise<PluginModule>
 }
 
 export class PluginManager {
   // 已加载插件与持久化状态分开记录：unload 只移除当前 Fiber，
   // enabled 表示的是用户期望的持久化状态。
   private state: AppState
+  private readonly store: StateStore
+  private readonly entries: readonly MarketEntry[]
+  private readonly importModule: (entry: MarketEntry) => Promise<PluginModule>
   private readonly fibers = new Map<string, Fiber>()
   private readonly modules = new Map<string, PluginModule>()
+  // 记录每个插件最近一次加载失败的原因，供状态查询和 CLI 展示。
+  private readonly failures = new Map<string, string>()
 
   constructor(
     private readonly root: Context,
-    private readonly store = new StateStore(),
+    options: PluginManagerOptions = {},
   ) {
     this.state = { installed: [], enabled: {} }
+    this.store = options.store ?? new StateStore()
+    this.entries = options.entries ?? market
+    this.importModule = options.importModule ?? ((entry) => this.importFromDisk(entry))
   }
 
   async initialize(): Promise<void> {
     this.state = await this.store.load()
     // disabled 表示期望状态，而不只是当前是否已加载。
     for (const id of this.state.installed) {
-      if (this.state.enabled[id] !== false) await this.load(id)
+      if (this.state.enabled[id] === false) continue
+      try {
+        await this.load(id)
+      } catch {
+        // 单个插件加载失败只记录错误，不阻断其他插件和整个应用启动；
+        // 具体错误可通过 list() 查看。
+      }
     }
   }
 
@@ -49,6 +72,7 @@ export class PluginManager {
     await this.disable(id)
     this.state.installed = this.state.installed.filter((value) => value !== id)
     delete this.state.enabled[id]
+    this.failures.delete(id)
     await this.store.save(this.state)
   }
 
@@ -70,22 +94,32 @@ export class PluginManager {
     }
     this.modules.delete(id)
     this.state.enabled[id] = false
+    this.failures.delete(id)
     await this.store.save(this.state)
   }
 
   async load(id: string): Promise<void> {
     if (this.fibers.has(id)) return
-    this.findEntry(id)
     if (!this.state.installed.includes(id)) throw new Error(`Plugin "${id}" is not installed`)
 
     const entry = this.findEntry(id)
-    const module = await this.importModule(entry)
-    if (module.metadata.id !== id) throw new Error(`Plugin "${id}" exports mismatched metadata`)
+    let fiber: Fiber | undefined
+    try {
+      const module = await this.importModule(entry)
+      if (module.metadata.id !== id) throw new Error(`Plugin "${id}" exports mismatched metadata`)
 
-    const fiber = this.root.use(module.default)
-    await fiber
-    this.modules.set(id, module)
-    this.fibers.set(id, fiber)
+      fiber = this.root.use(module.default)
+      await fiber
+      this.modules.set(id, module)
+      this.fibers.set(id, fiber)
+      this.failures.delete(id)
+    } catch (error) {
+      // 加载失败时清理已创建的 Fiber，避免残留资源；错误记录后由调用方决定是否继续。
+      if (fiber) await fiber.dispose().catch(() => {})
+      const message = error instanceof Error ? error.message : String(error)
+      this.failures.set(id, message)
+      throw new Error(`Failed to load plugin "${id}": ${message}`)
+    }
   }
 
   async unload(id: string): Promise<void> {
@@ -95,21 +129,27 @@ export class PluginManager {
     await fiber.dispose()
     this.fibers.delete(id)
     this.modules.delete(id)
+    this.failures.delete(id)
   }
 
   async list(): Promise<PluginStatus[]> {
-    return market.map((entry) => ({
-      id: entry.id,
-      name: entry.name,
-      kind: entry.kind,
-      installed: this.state.installed.includes(entry.id),
-      enabled: this.state.enabled[entry.id] === true,
-      loaded: this.fibers.has(entry.id),
-    }))
+    return this.entries.map((entry) => {
+      const error = this.failures.get(entry.id) ?? null
+      return {
+        id: entry.id,
+        name: entry.name,
+        kind: entry.kind,
+        installed: this.state.installed.includes(entry.id),
+        enabled: this.state.enabled[entry.id] === true,
+        loaded: this.fibers.has(entry.id),
+        failed: error !== null,
+        error,
+      }
+    })
   }
 
   market(): MarketEntry[] {
-    return market
+    return [...this.entries]
   }
 
   renderClientViews(): string[] {
@@ -119,12 +159,12 @@ export class PluginManager {
   }
 
   private findEntry(id: string): MarketEntry {
-    const entry = market.find((item) => item.id === id)
+    const entry = this.entries.find((item) => item.id === id)
     if (!entry) throw new Error(`Unknown plugin "${id}"`)
     return entry
   }
 
-  private async importModule(entry: MarketEntry): Promise<PluginModule> {
+  private async importFromDisk(entry: MarketEntry): Promise<PluginModule> {
     const candidates = [
       new URL(`../plugins/${entry.module}.js`, import.meta.url),
       new URL(`../plugins/${entry.module}.ts`, import.meta.url),

@@ -11,9 +11,12 @@
 - 补充插件生命周期、持久化、市场和插件接口的关键注释。
 - 修正 README 中 `pnpm start -- market` 的写法（pnpm 会把 `--` 原样传给脚本）。
 - 构建时为 `dist/cli.js` 添加可执行权限，支持 `node dist/cli.js <cmd>` 与 `./dist/cli.js <cmd>` 直接运行。
+- 实现插件异常隔离：单个插件加载失败会回收已创建的 Fiber 并记录错误，`initialize()` 继续加载其他插件，不影响整个应用；`list()` 和 `plugins` 命令展示失败状态与错误信息。
+- 为 `PluginManager` 增加可注入的 `entries` 与 `importModule` 选项，便于测试失败场景和后续扩展。
+- 添加插件加载失败记录与启动隔离的测试。
 
 ## 验证记录
 
 - `pnpm typecheck`：通过。
-- `pnpm test`：4 项测试通过。
+- `pnpm test`：6 项测试通过。
 - `pnpm build`：通过。

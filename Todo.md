@@ -1,5 +1,7 @@
 # Todo
 
+## 第一阶段：CLI 最小框架（已完成）
+
 - [x] 初始化 pnpm 和 TypeScript 工程
 - [x] 定义插件元数据和生命周期接口
 - [x] 实现插件状态持久化
@@ -10,3 +12,21 @@
 - [x] 实现 CLI 命令
 - [x] 添加生命周期和市场测试
 - [x] 验证 build、test 和 typecheck
+- [x] 实现插件异常隔离与失败状态展示
+- [x] 添加插件加载失败记录与启动隔离测试
+
+## 第二阶段：代码整理与能力增强（待开始）
+
+- [ ] 复用 `defaultState` 初始化 `PluginManager.state`，消除重复定义
+- [ ] 解决 `market()` 方法与导入的 `market` 同名冲突（重命名导入为 `defaultMarket`）
+- [ ] `importFromDisk` 区分模块不存在与模块内部报错，避免吞掉真实错误
+- [ ] 支持从本地目录/路径安装插件（真正的本地插件安装）
+- [ ] 支持插件 `config` 配置与 `inject` 依赖声明
+- [ ] 将 `PluginManager` 自身改为 Cordis 插件（贯彻“一切皆插件”）
+
+## 第三阶段：Electron + Vite（后续）
+
+- [ ] 使用 Vite 搭建渲染进程前端
+- [ ] 接入 Electron 主进程，复用 `PluginManager`
+- [ ] 提供插件管理的图形界面（安装、启用、禁用、卸载、市场）
+- [ ] client 端插件视图在 UI 中渲染

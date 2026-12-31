@@ -35,7 +35,14 @@ async function main(): Promise<void> {
     case 'plugins': {
       const rows = await manager.list()
       for (const row of rows) {
-        console.log(`${row.id.padEnd(16)} ${row.kind.padEnd(6)} ${row.installed ? 'installed' : 'available'} ${row.enabled ? 'enabled' : 'disabled'} ${row.loaded ? 'loaded' : 'unloaded'}`)
+        const status = [
+          row.installed ? 'installed' : 'available',
+          row.enabled ? 'enabled' : 'disabled',
+          row.loaded ? 'loaded' : 'unloaded',
+          ...(row.failed ? ['failed'] : []),
+        ].join(' ')
+        const detail = row.error ? ` (${row.error})` : ''
+        console.log(`${row.id.padEnd(16)} ${row.kind.padEnd(6)} ${status}${detail}`)
       }
       break
     }
