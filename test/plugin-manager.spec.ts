@@ -110,9 +110,9 @@ describe('PluginManager', () => {
     const pluginFile = join(directory, 'local-demo.mjs')
     const storeFile = join(directory, 'plugins.json')
     await writeFile(pluginFile, [
-      "export const metadata = { id: 'local-demo', name: 'Local Demo', description: 'local', kind: 'host' }",
+      "export const metadata = { id: 'local-demo', name: 'Local Demo', description: 'local', kind: 'host', provide: ['demo:local'] }",
       'export default function localDemo(ctx) {',
-      "  ctx.provide('demo:local', () => 'local ok')",
+      "  ctx.set('demo:local', () => 'local ok')",
       '  return () => {}',
       '}',
     ].join('\n'))
@@ -204,9 +204,9 @@ describe('PluginManager', () => {
     ]
     const modules: Record<string, PluginModule> = {
       provider: {
-        metadata: { id: 'provider', name: 'Provider', description: 'provides', kind: 'host' },
+        metadata: { id: 'provider', name: 'Provider', description: 'provides', kind: 'host', provide: ['demo:injectable'] },
         default: (ctx) => {
-          ctx.provide('demo:injectable', () => 'injected value')
+          ctx.set('demo:injectable', () => 'injected value')
         },
       },
       consumer: {

@@ -123,6 +123,7 @@ export class PluginManager {
         name: `plugin:${id}`,
         apply: module.default,
         ...(module.metadata.inject ? { inject: module.metadata.inject } : {}),
+        ...(module.metadata.provide ? { provide: module.metadata.provide } : {}),
       }
       fiber = this.root.use(component, config)
       await fiber
@@ -303,9 +304,17 @@ function isMissingCandidate(error: unknown, url: URL): boolean {
 // 将 PluginManager 自身作为 Cordis 插件加载，由根 Context 管理其生命周期。
 export const pluginManagerPlugin = {
   name: 'plugin-manager',
+  provide: ['plugin-manager'],
   async apply(ctx: Context): Promise<void> {
     const manager = new PluginManager(ctx)
-    ctx.provide('plugin-manager', manager)
+    // cordis@4.0.0-rc.17 起 provide 改为组件声明，插件内通过 ctx.set 赋值。
+    ctx.set('plugin-manager', manager)
     await manager.initialize()
   },
+}
+
+declare module 'cordis' {
+  interface Services {
+    'plugin-manager': PluginManager
+  }
 }

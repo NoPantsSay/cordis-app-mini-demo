@@ -29,3 +29,8 @@
 - `pnpm test`：11 项测试通过。
 - `pnpm build`：通过。
 - CLI 冒烟测试：`plugins`、`install`（市场与本地路径）、`config`、`run`、`market`、`uninstall` 均正常。
+
+## 依赖更新
+
+- 将 `cordis` 升级到 `^4.0.0-rc.17`；`tsx` 更新到 `^4.23.18`，`@types/node` 更新到 `^25.9.13`。
+- `cordis@4.0.0-rc.17` 的 `provide` API 变更：`ctx.provide(name, value)` 改为组件声明 `provide: [...]` + 插件内 `ctx.set(name, value)`。已适配 `PluginManager`、`host-greeting` 插件和测试。

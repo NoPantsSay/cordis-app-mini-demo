@@ -9,6 +9,8 @@ export interface PluginMetadata {
   kind: PluginKind
   // 插件依赖的 Cordis 服务名，服务缺失时由 Cordis 挂起插件 Fiber。
   inject?: string[]
+  // 插件提供的 Cordis 服务名，需要配合 ctx.set(name, value) 赋值。
+  provide?: string[]
   // 插件默认配置，可通过 PluginManager.configure() 覆盖。
   config?: Record<string, unknown>
 }
